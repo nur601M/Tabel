@@ -86,6 +86,7 @@
       <button id="msgBtn" class="w-full rounded-2xl border border-slate-300 dark:border-slate-700 py-3.5 font-semibold" onclick="openMsgs()">✉️ Администраторго билдирүү <span id="msgBadge" class="hidden ml-1 rounded-full bg-rose-600 text-white text-xs px-2 py-0.5"></span></button>
       <button id="inboxBtn" class="hidden w-full rounded-2xl bg-teal-700 text-white py-3.5 font-semibold" onclick="openInbox()">📨 Билдирүүлөр <span id="inboxBadge" class="hidden ml-1 rounded-full bg-rose-600 text-white text-xs px-2 py-0.5"></span></button>
       <button id="adminBtn" class="hidden w-full rounded-2xl bg-slate-800 text-white py-3.5 font-semibold" onclick="openAdmin()">👥 Башкаларды белгилөө (администратор)</button>
+      <button id="absBtn" class="hidden w-full rounded-2xl bg-slate-700 text-white py-3.5 font-semibold" onclick="openAbs()">🗓 Өргүү / оору / иш сапар белгилөө</button>
       <button id="pushBtn" class="hidden w-full rounded-2xl border border-slate-300 dark:border-slate-700 py-3.5 font-semibold" onclick="pushSync(true)">🔔 Эскертмелерди иштетүү</button>
       <button id="install" class="hidden w-full rounded-2xl border border-teal-600 text-teal-700 dark:text-teal-300 py-3.5 font-semibold">📲 Телефонго орнотуу</button>
     </div>
@@ -151,6 +152,47 @@
     </div>
     <p class="text-sm text-slate-500 dark:text-slate-400 mb-3">Биринчи жооп берген администратордун жообу бардыгына көрүнөт.</p>
     <div id="iList"></div>
+  </div>
+</div>
+
+<!-- Администратор: өргүү / оору / иш сапар -->
+<div id="absBox" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-sm flex items-end justify-center" onclick="if(event.target===this)closeAbs()">
+  <div class="up w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl p-5 max-h-[92vh] overflow-y-auto" style="padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))">
+    <div class="flex items-center justify-between">
+      <h2 class="text-lg font-bold">Өргүү / оору / иш сапар</h2>
+      <button onclick="closeAbs()" class="text-slate-400 text-2xl leading-none px-2" aria-label="Жабуу">×</button>
+    </div>
+    <p class="text-sm text-slate-500 dark:text-slate-400">Бул күндөрдө кызматкер табло боюнча «жумушта эмес» эмес, көрсөтүлгөн статус менен көрүнөт, жаза упай кемитилбейт.</p>
+
+    <label class="block mt-4 text-sm font-semibold">Кимге?</label>
+    <select id="xEmp" class="fld"></select>
+
+    <label class="block mt-3 text-sm font-semibold">Түрү</label>
+    <select id="xType" onchange="xTypeChange()" class="fld">
+      <option value="leave">🔵 Өргүү</option>
+      <option value="sick">🟣 Оорулуу</option>
+      <option value="trip">🟡 Иш сапар (бир нече күн)</option>
+    </select>
+
+    <div class="grid grid-cols-2 gap-3 mt-3">
+      <div><label class="block text-sm font-semibold">Качандан</label>
+        <input id="xFrom" type="date" onchange="if($('xTo').value<this.value)$('xTo').value=this.value" class="fld"></div>
+      <div><label class="block text-sm font-semibold">Качанга чейин</label>
+        <input id="xTo" type="date" class="fld"></div>
+    </div>
+
+    <label class="block mt-3 text-sm font-semibold">Себеби / эмне үчүн <span class="text-rose-500">*</span></label>
+    <input id="xReason" maxlength="200" class="fld">
+    <p id="xHint" class="mt-1 text-xs text-slate-400"></p>
+
+    <p id="xErr" class="hidden mt-2 text-sm text-rose-600 dark:text-rose-400"></p>
+    <div class="grid grid-cols-2 gap-3 mt-4">
+      <button onclick="closeAbs()" class="rounded-xl bg-slate-100 dark:bg-slate-800 py-3 font-semibold">Жабуу</button>
+      <button onclick="submitAbs()" class="rounded-xl bg-teal-600 text-white py-3 font-semibold">Сактоо</button>
+    </div>
+
+    <h3 class="mt-6 mb-2 font-bold">Учурдагы жана келечектеги</h3>
+    <div id="xList"></div>
   </div>
 </div>
 
@@ -305,6 +347,7 @@ function renderMain() {
   $('uPos').textContent = me.user.position;
   $('adminBtn').classList.toggle('hidden', !me.admin);
   $('inboxBtn').classList.toggle('hidden', !me.admin);
+  $('absBtn').classList.toggle('hidden', !me.admin);
   setBadge('inboxBadge', me.admin ? (me.msgBadge || 0) : 0);
   setBadge('msgBadge', me.admin ? 0 : (me.msgBadge || 0));
   if (me.tracked === false) {
@@ -321,7 +364,7 @@ function renderMain() {
   $('qrWarn').classList.toggle('hidden', haveQr || !me.allowed.some(needQr));
   $('btns').innerHTML = Object.keys(BTN).map(k => {
     const ok = me.allowed.includes(k) && (haveQr || !needQr(k));
-    return `<button onclick="press('${k}')" ${ok ? '' : 'disabled'} class="${BTN[k].c} text-white rounded-2xl py-5 text-lg font-bold shadow-md active:scale-[.97] transition ${ok ? '' : 'opacity-30'}">${BTN[k].t}</button>`;
+    return `<button onclick="press('${k}')" ${ok ? '' : 'disabled'} class="${BTN[k].c} text-white rounded-2xl py-5 text-lg font-bold shadow-md active:scale-[.97] transition ${ok ? '' : 'opacity-30'}">${(k === 'left' && me.state === 'travel') ? '🔴 Жумуш аяктады (иш сапардан кайтпай)' : BTN[k].t}</button>`;
   }).join('');
 }
 
@@ -356,10 +399,12 @@ const getPos = () => new Promise((res, rej) => {
 async function submit(code, details) {
   try {
     busy('GPS аныкталууда…');
-    const c = await getPos();
+    let c = null;
+    try { c = await getPos(); }
+    catch (ge) { if (!(code === 'left' && me.state === 'travel')) throw ge; }   // иш сапардан GPS милдеттүү эмес
     busy('Жөнөтүлүүдө…');
-    const r = await api({ action: 'status', deviceKey: deviceKey(), status: code, details,
-      qrKey: qrKey(), lat: c.latitude, lng: c.longitude, accuracy: c.accuracy });
+    const r = await api(Object.assign({ action: 'status', deviceKey: deviceKey(), status: code, details, qrKey: qrKey() },
+      c ? { lat: c.latitude, lng: c.longitude, accuracy: c.accuracy } : {}));
     me.state = r.state; me.since = r.since; me.allowed = r.allowed; me.details = details;
     renderMain();
     let msg = '✅ Белгиленди: ' + r.since, type = 'ok';
@@ -533,6 +578,73 @@ function markFor(empId) { closeInbox(); openAdmin(empId); }
 function openMsgByRole() { if (me) (me.admin ? openInbox() : openMsgs()); }
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.openMsgs) openMsgByRole(); });
+}
+
+/* ---- Администратор: өргүү / оору / иш сапар ---- */
+const ABS_NAME = { leave: 'Өргүү', sick: 'Оорулуу', trip: 'Иш сапар' };
+const ABS_ICON = { leave: '🔵', sick: '🟣', trip: '🟡' };
+let absItems = [];
+const fmtD = iso => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4);
+
+function xTypeChange() {
+  $('xHint').textContent = $('xType').value === 'trip'
+    ? 'Иш сапар үчүн бул текст сайтта жарандарга көрүнөт (мисалы: «Ош, семинар»).'
+    : 'Бул текст сайтта көрүнбөйт.';
+}
+
+function renderAbsList() {
+  $('xList').innerHTML = absItems.length ? absItems.map((it, i) =>
+    '<div class="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 mb-2">' +
+    '<div class="flex justify-between gap-2"><b>' + esc(it.name) + '</b><span class="text-sm">' + ABS_ICON[it.type] + ' ' + ABS_NAME[it.type] + '</span></div>' +
+    '<div class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">' + fmtD(it.from) + ' — ' + fmtD(it.to) + '</div>' +
+    (it.comment ? '<div class="text-sm mt-1">' + esc(it.comment) + '</div>' : '') +
+    '<button onclick="delAbs(' + i + ')" class="mt-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 py-1.5 px-3 text-sm font-semibold">✖ Өчүрүү</button></div>').join('')
+    : '<p class="text-sm text-slate-400">Белгилөө жок</p>';
+}
+
+async function loadAbs(first) {
+  const d = await api({ action: 'absList', deviceKey: deviceKey() });
+  absItems = d.items;
+  if (first) {
+    $('xEmp').innerHTML = d.staff.slice().sort((a, b) => a.name.localeCompare(b.name)).map(s => '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>').join('');
+    $('xType').value = 'leave'; xTypeChange();
+    $('xFrom').value = d.today; $('xTo').value = d.today; $('xReason').value = '';
+    $('xErr').classList.add('hidden');
+  }
+  renderAbsList();
+}
+
+async function openAbs() {
+  busy('Жүктөлүүдө…');
+  try { await loadAbs(true); $('absBox').classList.remove('hidden'); }
+  catch (e) { toast(e.message || 'Ката кетти', 'err'); }
+  busy('');
+}
+function closeAbs() { $('absBox').classList.add('hidden'); }
+
+async function submitAbs() {
+  const err = m => { $('xErr').textContent = m; $('xErr').classList.remove('hidden'); };
+  $('xErr').classList.add('hidden');
+  if (!$('xFrom').value || !$('xTo').value) return err('Күндөрдү көрсөтүңүз.');
+  if ($('xReason').value.trim().length < 3) return err('Себебин жазыңыз.');
+  busy('Сакталууда…');
+  try {
+    await api({ action: 'absAdd', deviceKey: deviceKey(), targetId: $('xEmp').value, type: $('xType').value,
+      from: $('xFrom').value, to: $('xTo').value, reason: $('xReason').value });
+    toast('✅ Сакталды', 'ok');
+    $('xReason').value = '';
+    await loadAbs(false);
+  } catch (e) { err(e.message || 'Ката кетти'); }
+  busy('');
+}
+
+async function delAbs(i) {
+  const it = absItems[i];
+  if (!it || !confirm(it.name + ': ' + ABS_NAME[it.type] + ' ' + fmtD(it.from) + ' — ' + fmtD(it.to) + '\nӨчүрөбүзбү?')) return;
+  busy('Өчүрүлүүдө…');
+  try { await api({ action: 'absDelete', deviceKey: deviceKey(), key: it.key }); toast('Өчүрүлдү', 'ok'); await loadAbs(false); }
+  catch (e) { toast(e.message || 'Ката кетти', 'err'); }
+  busy('');
 }
 
 /* ---- Эскертмелер: Push (Android Chrome) ---- */
